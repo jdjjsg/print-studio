@@ -19,6 +19,7 @@ const state = {
   settings: { material: 'PLA', infill: 20, lineWidth: 0.4, perimeters: 2, bed: [220, 220, 250] },
   metrics: null,
   ref: null,
+  vars: [],
 };
 let engineReady = false;
 
@@ -179,6 +180,7 @@ window.addEventListener('resize', () => requestRender());
 
 let rebuildTimer = null;
 let rebuildToken = 0;
+let modelRev = 0;
 function scheduleRebuild(delay = 60) {
   clearTimeout(rebuildTimer);
   rebuildTimer = setTimeout(() => rebuild(), delay);
@@ -212,6 +214,9 @@ function rebuild() {
       metrics = { empty: true, status: 'error', mesh: { verts: [], tris: [] }, volume: 0, area: 0, triangles: 0 };
     }
     state.metrics = metrics;
+    modelRev++;
+    state.groups = null;
+    if (state.tab === 'model') state.groups = Mo.buildGroups(state.parts);
     updateScene(metrics);
     if (token !== rebuildToken) return;
     $('busy').hidden = true;
@@ -315,6 +320,35 @@ function undo() {
   toast('Undone.');
 }
 
+function exprInput(value, onChange) {
+  const wrap = el('div');
+  const i = el('input', { type: 'text', value: value == null ? '' : String(value), inputMode: 'decimal' });
+  const hint = el('div', { className: 'sub' });
+  hint.style.fontSize = '11px';
+  hint.style.marginTop = '2px';
+  const showHint = (v) => {
+    if (typeof v === 'string' && v !== '') {
+      const r = Mo.num(v);
+      hint.textContent = isFinite(r) ? '= ' + Math.round(r * 1000) / 1000 + ' mm' : 'check the name';
+    } else hint.textContent = '';
+  };
+  showHint(value);
+  const apply = () => {
+    const raw = i.value.trim();
+    const v = raw === '' ? 0 : (isFinite(Number(raw)) ? Number(raw) : raw);
+    onChange(v);
+    showHint(v);
+  };
+  i.addEventListener('focus', () => snapshot());
+  i.addEventListener('input', apply);
+  wrap.append(i, hint);
+  return wrap;
+}
+
+function groupList() {
+  return Mo.groupNames(state.parts);
+}
+
 function selectedPart() {
   return state.parts.find((p) => p.id === state.selected) || null;
 }
@@ -337,6 +371,10 @@ function addPart(type) {
 
 function setTab(name) {
   state.tab = name;
+  if (name === 'model') {
+    state.groups = Mo.buildGroups(state.parts);
+    state.groupsRev = modelRev;
+  }
   for (const b of document.querySelectorAll('#tabs button')) b.classList.toggle('active', b.dataset.tab === name);
   for (const p of document.querySelectorAll('.tab-pane')) p.classList.toggle('active', p.id === 'pane-' + name);
 }
@@ -423,19 +461,33 @@ function renderShape() {
   }
   pane.append(field('Operation', seg));
 
+  if (part.type === 'text') {
+    const t = el('input', { type: 'text', value: part.text || '', placeholder: 'Label text' });
+    t.addEventListener('focus', () => snapshot());
+    t.addEventListener('input', () => { part.text = t.value; scheduleRebuild(200); });
+    pane.append(field('Text', t));
+  }
+
   const rows = el('div', { className: 'row' });
   const fields = Mo.TYPES[part.type].fields;
-  fields.forEach(([key, label], idx) => {
-    const inp = numInput(part.params[key], (v) => {
+  fields.forEach(([key, label]) => {
+    const inp = exprInput(part.params[key], (v) => {
       const wasOnPlate = Math.abs(part.pos[2] - Mo.heightOf(part.type, part.params) / 2) < 0.05;
       part.params[key] = v;
       if (wasOnPlate) part.pos[2] = Mo.heightOf(part.type, part.params) / 2;
-      scheduleRebuild(140);
-    }, { step: 0.5 });
+      scheduleRebuild(160);
+    });
     rows.append(el('div', { className: 'field' }, el('label', {}, label), inp));
-    if (idx === 1 && fields.length === 3) { /* keep the row compact */ }
   });
   pane.append(rows);
+
+  const groupInput = el('input', { type: 'text', value: part.group || 'Model', list: 'groupNames' });
+  const dl = el('datalist', { id: 'groupNames' });
+  for (const g of groupList()) dl.append(el('option', { value: g }));
+  groupInput.addEventListener('focus', () => snapshot());
+  groupInput.addEventListener('input', () => { part.group = groupInput.value || 'Model'; renderParts(); });
+  pane.append(field('Printed part', groupInput));
+  pane.append(dl);
 
   const det = el('input', { type: 'range', min: 16, max: 128, step: 4, value: part.detail });
   const detVal = el('span', { className: 'sub', textContent: String(part.detail) });
@@ -624,12 +676,6 @@ function renderMeasure() {
   pane.textContent = '';
   const m = state.metrics;
 
-  const nameInput = el('input', { type: 'text', value: state.name });
-  nameInput.addEventListener('input', () => { state.name = nameInput.value; saveLocal(); });
-  const nameCard = el('div', { className: 'card' });
-  nameCard.append(field('Model name', nameInput));
-  pane.append(nameCard);
-
   const model = el('div', { className: 'card' });
   model.append(el('h4', {}, 'Model'));
   if (!m || m.empty) {
@@ -654,7 +700,7 @@ function renderMeasure() {
     pc.append(el('div', { className: 'stat' }, el('span', {}, 'Part'), el('span', {}, part.name)));
     if (b) {
       pc.append(el('div', { className: 'stat' }, el('span', {}, 'Size'), el('span', {}, `${b.size.map((v) => v.toFixed(2)).join(' × ')} mm`)));
-      pc.append(el('div', { className: 'stat' }, el('span', {}, 'Centre'), el('span', {}, `${part.pos.map((v) => v.toFixed(2)).join(', ')}`)));
+      pc.append(el('div', { className: 'stat' }, el('span', {}, 'Centre'), el('span', {}, `${Mo.posOf(part).map((v) => v.toFixed(2)).join(', ')}`)));
       pc.append(el('div', { className: 'stat' }, el('span', {}, 'Bounds'), el('span', {}, `${b.min.map((v) => v.toFixed(1)).join(', ')} → ${b.max.map((v) => v.toFixed(1)).join(', ')}`)));
     }
   }
@@ -678,7 +724,8 @@ function renderMeasure() {
       const pb = state.parts.find((p) => p.id === selB.value);
       out.textContent = '';
       if (!pa || !pb) return;
-      const dx = pb.pos[0] - pa.pos[0], dy = pb.pos[1] - pa.pos[1], dz = pb.pos[2] - pa.pos[2];
+      const pA = Mo.posOf(pa), pB = Mo.posOf(pb);
+      const dx = pB[0] - pA[0], dy = pB[1] - pA[1], dz = pB[2] - pA[2];
       out.append(el('div', { className: 'stat' }, el('span', {}, 'ΔX'), el('span', {}, dx.toFixed(2) + ' mm')));
       out.append(el('div', { className: 'stat' }, el('span', {}, 'ΔY'), el('span', {}, dy.toFixed(2) + ' mm')));
       out.append(el('div', { className: 'stat' }, el('span', {}, 'ΔZ'), el('span', {}, dz.toFixed(2) + ' mm')));
@@ -712,6 +759,97 @@ function renderMeasure() {
   pane.append(rc);
 }
 
+function applyVars() {
+  Mo.setVars(state.vars);
+}
+
+function renderModel() {
+  const pane = $('pane-model');
+  if (!pane) return;
+  pane.textContent = '';
+
+  const varCard = el('div', { className: 'card' });
+  varCard.append(el('h4', {}, 'Variables'));
+  varCard.append(el('p', { className: 'note' }, 'Any size can be a number or a name from this list.'));
+  for (const v of state.vars) {
+    const row = el('div', { className: 'var-row' });
+    const nm = el('input', { type: 'text', value: v.name, placeholder: 'name' });
+    nm.className = 'var-name';
+    const val = el('input', { type: 'text', value: String(v.value), placeholder: 'value' });
+    val.className = 'var-value';
+    nm.addEventListener('focus', () => snapshot());
+    val.addEventListener('focus', () => snapshot());
+    nm.addEventListener('input', () => { v.name = nm.value.trim(); applyVars(); scheduleRebuild(240); });
+    val.addEventListener('input', () => {
+      const raw = val.value.trim();
+      v.value = isFinite(Number(raw)) && raw !== '' ? Number(raw) : raw;
+      applyVars();
+      scheduleRebuild(240);
+    });
+    const del = el('button', { className: 'var-del', textContent: '×' });
+    del.addEventListener('click', () => {
+      snapshot();
+      state.vars = state.vars.filter((x) => x !== v);
+      applyVars();
+      renderModel();
+      rebuild();
+    });
+    row.append(nm, val, del);
+    varCard.append(row);
+  }
+  const addVar = el('button', { className: 'btn small', textContent: 'Add variable' });
+  addVar.addEventListener('click', () => {
+    snapshot();
+    state.vars.push({ name: 'value' + (state.vars.length + 1), value: 10 });
+    renderModel();
+  });
+  varCard.append(el('div', { className: 'actions' }, addVar));
+  pane.append(varCard);
+
+  const groups = state.groups || [];
+  const gc = el('div', { className: 'card' });
+  gc.append(el('h4', {}, 'Printed parts'));
+  if (!groups.length) gc.append(el('p', { className: 'note' }, 'No parts yet.'));
+  for (const g of groups) {
+    const row = el('div', { className: 'group-row' });
+    const info = el('div', { className: 'group-info' });
+    info.append(el('div', { className: 'group-name' }, g.name));
+    if (!g.empty) {
+      info.append(el('div', { className: 'sub' }, `${g.bbox.size.map((v) => v.toFixed(1)).join(' × ')} mm · ${(g.volume / 1000).toFixed(2)} cm3${g.watertight ? '' : ' · not watertight'}`));
+    } else {
+      info.append(el('div', { className: 'sub' }, 'empty'));
+    }
+    const btn = el('button', { className: 'btn small', textContent: 'STL' });
+    btn.addEventListener('click', () => exportGroup(g.name));
+    row.append(info, btn);
+    gc.append(row);
+  }
+  const all = el('button', { className: 'btn primary', textContent: 'Export all parts (ZIP)' });
+  all.addEventListener('click', exportParts);
+  gc.append(el('div', { className: 'actions' }, all));
+  pane.append(gc);
+}
+
+function exportGroup(name) {
+  const groups = Mo.buildGroups(state.parts);
+  const g = groups.find((x) => x.name === name);
+  if (!g || g.empty) { toast('That part is empty.', 'error'); return; }
+  if (!g.watertight) { toast(`"${name}" is not watertight (${g.open} open edges).`, 'error'); return; }
+  download(G.toBinarySTL(g.mesh, name), slug(name) + '.stl', 'model/stl');
+  toast('STL exported.');
+}
+
+function exportParts() {
+  const groups = Mo.buildGroups(state.parts);
+  const usable = groups.filter((g) => !g.empty);
+  if (!usable.length) { toast('Nothing to export yet.', 'error'); return; }
+  const bad = usable.filter((g) => !g.watertight);
+  if (bad.length) { toast(`Not watertight: ${bad.map((g) => g.name).join(', ')}`, 'error'); return; }
+  const files = usable.map((g) => ({ name: slug(g.name) + '.stl', data: new Uint8Array(G.toBinarySTL(g.mesh, g.name)) }));
+  download(G.zip(files), slug(state.name) + '-parts.zip', 'application/zip');
+  toast(`${files.length} STL files exported.`);
+}
+
 function renderAll() {
   renderParts();
   renderShape();
@@ -719,6 +857,7 @@ function renderAll() {
   renderPrint();
   renderMeasure();
   renderHud();
+  if (state.tab === 'model') renderModel();
 }
 
 function slug(s) {
@@ -750,7 +889,7 @@ function exportSTL() {
 }
 
 function saveProject() {
-  const data = { app: 'print-studio', version: 1, name: state.name, parts: state.parts, settings: state.settings };
+  const data = { app: 'print-studio', version: 1, name: state.name, parts: state.parts, settings: state.settings, vars: state.vars };
   download(JSON.stringify(data, null, 2), slug(state.name) + '.json', 'application/json');
   toast('Project saved.');
 }
@@ -761,6 +900,8 @@ function loadProject(text) {
   state.name = data.name || 'Untitled model';
   state.parts = data.parts.map((p) => Object.assign({}, p, { id: 'p' + (Date.now() + Math.random()).toString(36).slice(-6) }));
   state.settings = Object.assign(state.settings, data.settings || {});
+  state.vars = data.vars || [];
+  applyVars();
   state.selected = state.parts.length ? state.parts[0].id : null;
   buildGrid();
   rebuild();
@@ -773,7 +914,7 @@ function saveLocal() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
     try {
-      localStorage.setItem(STORE_KEY, JSON.stringify({ name: state.name, parts: state.parts, settings: state.settings }));
+      localStorage.setItem(STORE_KEY, JSON.stringify({ name: state.name, parts: state.parts, settings: state.settings, vars: state.vars }));
     } catch (e) { /* storage may be unavailable */ }
   }, 400);
 }
@@ -787,6 +928,7 @@ function restoreLocal() {
     state.name = data.name || 'Untitled model';
     state.parts = data.parts;
     state.settings = Object.assign(state.settings, data.settings || {});
+    state.vars = data.vars || [];
     state.selected = state.parts[0].id;
     return true;
   } catch (e) { return false; }
@@ -859,6 +1001,8 @@ function wireUI() {
   for (const b of document.querySelectorAll('.preset-row button')) {
     b.addEventListener('click', () => {
       snapshot();
+      state.vars = (Mo.PRESETS[b.dataset.preset].vars || []).map((v) => Object.assign({}, v));
+      applyVars();
       state.parts = Mo.PRESETS[b.dataset.preset]();
       state.parts.forEach((p, i) => { p.id = 'p' + (Date.now() + i).toString(36) + i; });
       state.selected = state.parts[0].id;
@@ -894,7 +1038,7 @@ function wireUI() {
   });
   // long press / double tap on a part name renames it: handled in the shape tab.
   window.addEventListener('beforeunload', () => {
-    try { localStorage.setItem(STORE_KEY, JSON.stringify({ name: state.name, parts: state.parts, settings: state.settings })); } catch (e) {}
+    try { localStorage.setItem(STORE_KEY, JSON.stringify({ name: state.name, parts: state.parts, settings: state.settings, vars: state.vars })); } catch (e) {}
   });
 }
 
@@ -907,6 +1051,7 @@ async function start() {
   $('empty').textContent = 'Loading the solid modeller…';
   try {
     await Mo.initEngine();
+    await Mo.initFont('./vendor/font.ttf');
   } catch (e) {
     $('empty').textContent = 'The solid modeller did not load.';
     $('busy').hidden = true;
@@ -915,7 +1060,10 @@ async function start() {
   engineReady = true;
   $('busy').hidden = true;
   restoreLocal();
+  applyVars();
   if (!state.parts.length) {
+    state.vars = (Mo.PRESETS.organ.vars || []).map((v) => Object.assign({}, v));
+    applyVars();
     state.parts = Mo.PRESETS.organ();
     state.selected = state.parts[0].id;
     state.name = 'Hollow organ';
