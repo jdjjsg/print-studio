@@ -47,10 +47,10 @@ export function eyeParts() {
 
   add(makePart('tube', P('Iris', { name: 'Iris', params: { dia: 50, dia2: 'pupil_d', h: 3 }, pos: [79.5, 0, 'eye_z'], rot: [0, 90, 0], detail: 64 })));
   add(makePart('ellipsoid', P('Lens', { name: 'Lens', params: { dx: 16, dy: 36, dz: 36 }, pos: [70, 0, 'eye_z'], detail: 64 })));
-  add(makePart('sphere', P('Vitreous', { name: 'Vitreous', params: { dia: 'eye_d - 2*wall - 4*shell - 0.6' }, pos: [0, 0, 'eye_z'], detail: 96 })));
+  add(makePart('sphere', P('Vitreous', { name: 'Vitreous', params: { dia: 'eye_d - 2*wall - 4*shell - 1.2' }, pos: [0, 0, 'eye_z'], detail: 96 })));
   add(makePart('box', P('Vitreous', { name: 'Vitreous front', op: 'cut', params: { w: 120, d: 400, h: 400 }, pos: [122, 0, 'eye_z'] })));
 
-  add(makePart('sphere', P('Retina', { name: 'Retina', params: { dia: 'eye_d - 2*wall - 2*shell - 0.6' }, pos: [0, 0, 'eye_z'], detail: 96 })));
+  add(makePart('sphere', P('Retina', { name: 'Retina', params: { dia: 'eye_d - 2*wall - 2*shell - 1.2' }, pos: [0, 0, 'eye_z'], detail: 96 })));
   add(makePart('sphere', P('Retina', { name: 'Retina hollow', op: 'cut', params: { dia: 'eye_d - 2*wall - 4*shell - 0.6' }, pos: [0, 0, 'eye_z'], detail: 96 })));
   add(makePart('cylinder', P('Retina', { name: 'Retina front', op: 'cut', params: { dia: '2*r_open - 2', h: 40 }, pos: ['xj + 20', 0, 'eye_z'], rot: [0, 90, 0], detail: 96 })));
   add(makePart('cylinder', P('Retina', { name: 'Retina nerve hole', op: 'cut', params: { dia: 'nerve_d + fit', h: 40 }, pos: [-95, 0, 'eye_z'], rot: [0, 90, 0], detail: 64 })));
