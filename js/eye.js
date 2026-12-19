@@ -74,8 +74,8 @@ export function eyeParts() {
 
   // Key plate
   add(makePart('box', P('Key plate', { name: 'Key plate', params: { w: 150, d: 32, h: 5 }, pos: [-100, 82, 'base_z + 2.5'] })));
-  add(makePart('text', P('Key plate', { name: 'Key line 1', text: '1 SCLERA 2 CORNEA 3 IRIS 4 LENS', op: 'cut', params: { size: 5.5, depth: 1.2 }, pos: [-100, 75, 'base_z + 5'] })));
-  add(makePart('text', P('Key plate', { name: 'Key line 2', text: '5 RETINA 6 CHOROID 7 CILIARY 8 NERVE', op: 'cut', params: { size: 5.5, depth: 1.2 }, pos: [-100, 89, 'base_z + 5'] })));
+  add(makePart('text', P('Key plate', { name: 'Key line 1', text: '1 SCLERA 2 CORNEA 3 IRIS 4 LENS', op: 'cut', params: { size: 5.5, depth: 1.2 }, pos: [-100, 75, 'base_z + 3.8'] })));
+  add(makePart('text', P('Key plate', { name: 'Key line 2', text: '5 RETINA 6 CHOROID 7 CILIARY 8 NERVE', op: 'cut', params: { size: 5.5, depth: 1.2 }, pos: [-100, 89, 'base_z + 3.8'] })));
 
   // Button plate
   add(makePart('box', P('Button plate', { name: 'Button plate', params: { w: 100, d: 32, h: 6 }, pos: [100, 82, 'base_z + 3'] })));

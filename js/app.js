@@ -247,7 +247,7 @@ function updateScene(metrics) {
   if (part) {
     try {
       const pm = Mo.partMesh(part);
-      if (pm.mesh.tris.length) {
+      if (pm.mesh.tris.length && part.op !== 'add') {
         ghostMesh = new THREE.Mesh(meshToGeometry(pm.mesh), ghostMat);
         ghostMesh.renderOrder = 2;
         modelGroup.add(ghostMesh);
