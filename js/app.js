@@ -56,6 +56,8 @@ const refMat = new THREE.MeshStandardMaterial({
   transparent: true, opacity: 0.45,
 });
 
+const PALETTE = [0x6f8fa8, 0xc9a227, 0x4f9d69, 0xb3543f, 0x8e6fb0, 0xd08b3a, 0x3f8f8f, 0x9a7b5a, 0xd06a8a, 0x707a85, 0x2f6f8f, 0xa8b040, 0x7a4f8f, 0xc06a3f, 0x4f8f6a, 0x9f9f4f, 0x6a6ac0];
+const COLOR_MODE = /[?&]colors=1/.test(location.search);
 const modelGroup = new THREE.Group();
 scene.add(modelGroup);
 let modelMesh = null;
@@ -218,6 +220,7 @@ function rebuild() {
     state.metrics = metrics;
     modelRev++;
     state.groups = null;
+    if (COLOR_MODE) state.groups = Mo.buildGroups(state.parts);
     if (state.tab === 'model') state.groups = Mo.buildGroups(state.parts);
     updateScene(metrics);
     if (token !== rebuildToken) return;
@@ -229,6 +232,9 @@ function rebuild() {
 
 function updateScene(metrics) {
   if (modelMesh) { modelGroup.remove(modelMesh); modelMesh.geometry.dispose(); modelMesh = null; }
+  for (const child of modelGroup.children.slice()) {
+    if (child.userData && child.userData.temp) { modelGroup.remove(child); child.geometry.dispose(); }
+  }
   if (ghostMesh) { modelGroup.remove(ghostMesh); ghostMesh.geometry.dispose(); ghostMesh = null; }
   if (selBox) { modelGroup.remove(selBox); selBox = null; }
   const empty = $('empty');
@@ -241,8 +247,18 @@ function updateScene(metrics) {
     return;
   }
   empty.hidden = true;
-  modelMesh = new THREE.Mesh(meshToGeometry(metrics.mesh), modelMat);
-  modelGroup.add(modelMesh);
+  if (COLOR_MODE && state.groups) {
+    state.groups.forEach((g, i) => {
+      if (!g.mesh || !g.mesh.tris.length) return;
+      const mat = new THREE.MeshStandardMaterial({ color: PALETTE[i % PALETTE.length], roughness: 0.5, metalness: 0.03, flatShading: true });
+      const m = new THREE.Mesh(meshToGeometry(g.mesh), mat);
+      m.userData.temp = true;
+      modelGroup.add(m);
+    });
+  } else {
+    modelMesh = new THREE.Mesh(meshToGeometry(metrics.mesh), modelMat);
+    modelGroup.add(modelMesh);
+  }
   const part = state.parts.find((p) => p.id === state.selected);
   if (part) {
     try {
