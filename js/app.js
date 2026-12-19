@@ -5,7 +5,9 @@ import * as G from './geom.js';
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => {
   const n = document.createElement(tag);
-  Object.assign(n, props);
+  for (const [k, v] of Object.entries(props)) {
+    try { n[k] = v; } catch (e) { try { n.setAttribute(k, v); } catch (e2) {} }
+  }
   for (const k of kids) if (k != null) n.append(k);
   return n;
 };
